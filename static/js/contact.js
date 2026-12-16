@@ -5,6 +5,13 @@
   if (!dialog || !opener || !closeButton) return;
   let lastFocus = null;
 
+  function updateVisibility() {
+    document.body.classList.toggle('page-hidden', document.hidden);
+  }
+
+  updateVisibility();
+  document.addEventListener('visibilitychange', updateVisibility);
+
   function open() {
     lastFocus = document.activeElement;
     dialog.showModal();
@@ -59,18 +66,40 @@
   });
   document.body.addEventListener('htmx:beforeRequest', event => {
     if (event.detail.elt?.id !== 'contact-form') return;
+    const form = event.detail.elt;
+    if (form.dataset.submitting === 'true') {
+      event.preventDefault();
+      return;
+    }
+    form.dataset.submitting = 'true';
+    form.setAttribute('aria-busy', 'true');
     const submit = dialog.querySelector('.modal-submit');
-    if (submit) { submit.disabled = true; submit.classList.add('is-sending'); }
+    if (submit) {
+      submit.disabled = true;
+      submit.classList.add('is-sending');
+      submit.querySelector('.submit-label').textContent = 'Sending…';
+    }
   });
   document.body.addEventListener('htmx:afterRequest', () => {
+    const form = dialog.querySelector('#contact-form');
+    if (form) {
+      delete form.dataset.submitting;
+      form.removeAttribute('aria-busy');
+    }
     const submit = dialog.querySelector('.modal-submit');
-    if (submit) { submit.disabled = false; submit.classList.remove('is-sending'); }
+    if (submit) {
+      submit.disabled = false;
+      submit.classList.remove('is-sending');
+      submit.querySelector('.submit-label').textContent = 'Send message';
+    }
   });
-  document.body.addEventListener('htmx:responseError', event => {
+  function showRequestError(event) {
     if (event.detail.elt?.id !== 'contact-form') return;
     const alert = document.createElement('p');
     alert.className = 'form-alert'; alert.setAttribute('role', 'alert');
     alert.textContent = 'Unable to submit right now. Please email hi@bravetech.rw.';
     dialog.querySelector('#contact-form')?.prepend(alert);
-  });
+  }
+  document.body.addEventListener('htmx:responseError', showRequestError);
+  document.body.addEventListener('htmx:sendError', showRequestError);
 })();

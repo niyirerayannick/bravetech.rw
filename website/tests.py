@@ -3,15 +3,22 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.test import Client
+from django.db import transaction
+from django.core.cache.backends.db import DatabaseCache
+from django.test import TransactionTestCase
 from django.core import mail
 from unittest.mock import patch
-from .models import Inquiry, WebsiteSettings
+from .models import Inquiry, SETTINGS_CACHE_KEY, WebsiteSettings
 
 
 @override_settings(
     SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
     SECURE_SSL_REDIRECT=True,
     SECURE_REDIRECT_EXEMPT=[r'^healthz/$'],
+    STORAGES={
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    },
 )
 class ProxyRedirectTests(TestCase):
     def test_forwarded_https_maintenance_page_does_not_redirect(self):
@@ -132,19 +139,30 @@ class ContactTests(TestCase):
                      'subject': 'website', 'message': 'Please help us build a new website.'}
 
     def test_modal_and_success_under_maintenance(self):
-        self.assertContains(self.client.get('/contact/'), 'Full name')
+        modal = self.client.get('/contact/')
+        self.assertContains(modal, "Let's connect.")
+        self.assertContains(modal, 'Great ideas start with a conversation.')
+        self.assertContains(modal, 'Full name')
+        self.assertIn('no-store', modal['Cache-Control'])
         response = self.client.post('/contact/submit/', self.data, HTTP_HX_REQUEST='true')
+        self.assertIn('no-store', response['Cache-Control'])
         self.assertContains(response, 'Thank you for reaching out!')
         inquiry = Inquiry.objects.get()
         self.assertEqual(inquiry.delivery_status, Inquiry.DeliveryStatus.SENT)
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox), 2)
         self.assertEqual(mail.outbox[0].to, ['hi@bravetech.rw'])
         self.assertEqual(mail.outbox[0].reply_to, ['visitor@example.com'])
         self.assertIn('BT-', mail.outbox[0].body)
+        self.assertEqual(mail.outbox[1].to, ['visitor@example.com'])
+        self.assertEqual(mail.outbox[1].reply_to, ['hi@bravetech.rw'])
+        self.assertIn('We have received your message', mail.outbox[1].body)
+        self.assertIn('BT-', mail.outbox[1].subject)
 
     def test_invalid_and_honeypot(self):
         invalid = {**self.data, 'email': 'not-an-email'}
-        self.assertContains(self.client.post('/contact/submit/', invalid), 'Enter a valid email address')
+        response = self.client.post('/contact/submit/', invalid, HTTP_HX_REQUEST='true')
+        self.assertContains(response, 'Enter a valid email address')
+        self.assertIn('no-store', response['Cache-Control'])
         spam = {**self.data, 'website': 'spam.example'}
         self.client.post('/contact/submit/', spam)
         self.assertEqual(Inquiry.objects.count(), 0)
@@ -155,6 +173,15 @@ class ContactTests(TestCase):
         self.assertContains(response, 'Email delivery could not be confirmed')
         self.assertNotContains(response, 'successfully sent')
         self.assertEqual(Inquiry.objects.get().delivery_status, Inquiry.DeliveryStatus.FAILED)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_confirmation_failure_does_not_mark_company_delivery_failed(self):
+        with patch('website.contact_mail.EmailMultiAlternatives.send', side_effect=[1, OSError('SMTP unavailable')]):
+            response = self.client.post('/contact/submit/', self.data)
+        self.assertContains(response, 'Thank you for reaching out!')
+        inquiry = Inquiry.objects.get()
+        self.assertEqual(inquiry.delivery_status, Inquiry.DeliveryStatus.SENT)
+        self.assertIsNotNone(inquiry.delivered_at)
 
     def test_duplicate_and_rate_limit(self):
         self.client.post('/contact/submit/', self.data)
@@ -173,3 +200,23 @@ class ContactTests(TestCase):
     def test_turnstile_required_when_configured(self):
         self.assertContains(self.client.post('/contact/submit/', self.data), 'Please complete the security check')
         self.assertEqual(Inquiry.objects.count(), 0)
+
+
+@override_settings(CACHES={
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'website_cache',
+    },
+})
+class SharedWebsiteSettingsCacheTests(TransactionTestCase):
+    def test_committed_settings_change_invalidates_other_worker_cache(self):
+        site = WebsiteSettings.current()
+        other_worker_cache = DatabaseCache('website_cache', {})
+        self.assertEqual(other_worker_cache.get(SETTINGS_CACHE_KEY).pk, site.pk)
+
+        site.maintenance_heading = 'Updated maintenance message.'
+        with transaction.atomic():
+            site.save()
+
+        self.assertIsNone(other_worker_cache.get(SETTINGS_CACHE_KEY))
+        self.assertEqual(WebsiteSettings.current().maintenance_heading, 'Updated maintenance message.')

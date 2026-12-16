@@ -1,0 +1,11 @@
+Hi {{ inquiry.name }},
+
+Thank you for contacting BraveTech. We have received your message and will get back to you as soon as possible.
+
+Reference: BT-{{ inquiry.pk }}
+Subject: {{ inquiry.get_subject_display }}
+
+If you need to add information, reply to this email.
+
+BraveTech
+Infinity Possibilities.

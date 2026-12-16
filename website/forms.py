@@ -22,7 +22,7 @@ class ContactForm(forms.ModelForm):
         widgets = {'name': forms.TextInput(attrs={'autocomplete': 'name'}),
                    'email': forms.EmailInput(attrs={'autocomplete': 'email'}),
                    'phone': forms.TextInput(attrs={'autocomplete': 'tel'}),
-                   'message': forms.Textarea(attrs={'rows': 5, 'maxlength': 2000})}
+                   'message': forms.Textarea(attrs={'rows': 3, 'maxlength': 2000})}
 
     def clean_website(self):
         if self.cleaned_data['website']:

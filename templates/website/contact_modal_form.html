@@ -1,16 +1,20 @@
-<div class="modal-heading"><p class="modal-eyebrow">BRAVETECH</p><h2 id="contact-modal-title">Get in touch</h2><p>Tell us about your project or question. We’ll get back to you as soon as possible.</p></div>
+<div class="modal-heading">
+  <span class="modal-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3 2v-5.2A7.5 7.5 0 1 1 20 11.5Z"/><path d="m7.5 10 4.5 3.5 4.5-3.5"/><path d="M8 9h8v6H8z"/></svg></span>
+  <div class="modal-heading-copy"><h2 id="contact-modal-title">Let's connect.</h2><p>Great ideas start with a conversation.</p></div>
+  <span class="modal-divider" aria-hidden="true"></span>
+</div>
 <form id="contact-form" method="post" action="{% url 'contact_submit' %}" hx-post="{% url 'contact_submit' %}" hx-target="#contact-modal-content" hx-swap="innerHTML" novalidate>
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
   <div class="modal-form-grid">
-    <div class="modal-field"><label for="{{ form.name.id_for_label }}">Full name <span aria-hidden="true">*</span></label>{{ form.name }}{{ form.name.errors }}</div>
-    <div class="modal-field"><label for="{{ form.email.id_for_label }}">Email address <span aria-hidden="true">*</span></label>{{ form.email }}{{ form.email.errors }}</div>
+    <div class="modal-field field-full"><label for="{{ form.name.id_for_label }}">Full name <span aria-hidden="true">*</span></label>{{ form.name }}{{ form.name.errors }}</div>
+    <div class="modal-field field-full"><label for="{{ form.email.id_for_label }}">Email address <span aria-hidden="true">*</span></label>{{ form.email }}{{ form.email.errors }}</div>
     <div class="modal-field"><label for="{{ form.phone.id_for_label }}">Phone number <span class="optional">optional</span></label>{{ form.phone }}{{ form.phone.errors }}</div>
     <div class="modal-field"><label for="{{ form.subject.id_for_label }}">Subject <span aria-hidden="true">*</span></label>{{ form.subject }}{{ form.subject.errors }}</div>
     <div class="modal-field field-full"><label for="{{ form.message.id_for_label }}">Message <span aria-hidden="true">*</span></label>{{ form.message }}{{ form.message.errors }}</div>
   </div>
   <div class="honeypot" aria-hidden="true">{{ form.website.label_tag }}{{ form.website }}</div>
   {% if turnstile_site_key %}<div class="turnstile-slot" data-sitekey="{{ turnstile_site_key }}"></div>{% endif %}
-  <p class="privacy-note">We use your details only to respond to your inquiry. Please do not send passwords or payment information.</p>
-  <button class="modal-submit" type="submit">Send message <span class="loading-indicator" aria-hidden="true"></span></button>
+  <p class="privacy-note">Your details are used only to respond. Please don't send passwords or payment details.</p>
+  <button class="modal-submit" type="submit"><span class="submit-label">Send message</span><svg class="submit-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5"/></svg><span class="loading-indicator" aria-hidden="true"></span></button>
 </form>

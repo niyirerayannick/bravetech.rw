@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"></head>
+  <body style="margin:0;background:#f5f8fa;font-family:Arial,Helvetica,sans-serif;color:#024668">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px">
+      <tr><td align="center">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border:1px solid #dce8ee;border-radius:8px;overflow:hidden">
+          <tr><td style="background:#024668;padding:24px;color:#fff">
+            <p style="margin:0;color:#ffb547;font-size:13px;font-weight:bold">BRAVETECH</p>
+            <h1 style="font-size:22px;margin:12px 0 0">We received your message</h1>
+          </td></tr>
+          <tr><td style="padding:24px;line-height:1.6">
+            <p>Hi {{ inquiry.name }},</p>
+            <p>Thank you for contacting us. We have received your message and will get back to you as soon as possible.</p>
+            <p style="border-top:2px solid #ffb547;padding-top:16px"><strong>Reference:</strong> BT-{{ inquiry.pk }}<br><strong>Subject:</strong> {{ inquiry.get_subject_display }}</p>
+            <p>If you need to add information, reply to this email.</p>
+          </td></tr>
+          <tr><td style="background:#024668;color:#ffb547;padding:15px 24px;font-size:12px">Infinity Possibilities.</td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>

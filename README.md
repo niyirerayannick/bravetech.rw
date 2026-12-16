@@ -1,6 +1,8 @@
 ﻿# Bravetech Company Ltd - Phase 1
 
-The public site shows the approved under-development page while the future Django site remains behind maintenance mode. The original `static/brand/logo.webp` remains untouched. The public header uses `static/brand/logo-white.svg`, a transparent white cutout of those exact pixels for the continuous `#024668` background. The brand tokens live in `assets/brand.css`; the orange circuit illustration and contact icons are inline SVG. The circuit signals and page content use lightweight CSS animation that stops for reduced-motion users.
+The public site shows the approved under-development page while the future Django site remains behind maintenance mode. The original `static/brand/logo.webp` remains untouched. The public header uses `static/brand/logo-white.webp`, an optimized transparent white cutout of the approved logo for the continuous `#024668` background. The brand tokens live in `assets/brand.css`; the orange circuit illustration and contact icons are inline SVG. The circuit signals and page content use lightweight CSS animation that stops for reduced-motion users.
+
+The Under Development page uses the optimized transparent `static/brand/logo-white.webp` derivative of the approved white logo. Source Tailwind styles are compiled/minified by `npm run build`; HTMX is copied from its npm package to local `static/js/htmx.min.js`, and page scripts use `defer`. Production uses Django's compressed manifest storage and WhiteNoise. Fingerprinted static files are served with long-lived immutable caching and gzip (plus Brotli when available); HTML, admin, and contact form responses remain private/no-store.
 
 ## Local development
 
@@ -34,7 +36,7 @@ SQLite is only for emergency/local debugging and is blocked when `DEBUG` is off 
 
 ## Contact messages
 
-The public Get in touch button opens an HTMX modal. Valid submissions are saved as `Inquiry` records, then emailed to `CONTACT_RECIPIENT_EMAIL`. The email uses `DEFAULT_FROM_EMAIL` as its sender and the visitor's validated address as Reply-To. A successful delivery shows a success message. If SMTP fails, the record is marked **Failed**, the visitor sees an honest failure notice, and staff can retry delivery with the **Retry email delivery** action in Django Admin. Duplicate and rate limits use the shared database cache; configure `CONTACT_RATE_LIMIT_COUNT` and `CONTACT_RATE_LIMIT_SECONDS` in the environment. Optional Cloudflare Turnstile requires both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+The public Get in touch button opens an HTMX modal. Valid submissions are saved as `Inquiry` records, then emailed to `CONTACT_RECIPIENT_EMAIL`. The email uses `DEFAULT_FROM_EMAIL` as its sender and the visitor's validated address as Reply-To. After the notification is accepted by SMTP, the visitor receives a branded receipt at their submitted email address. A successful notification shows a success message. If SMTP rejects the notification, the record is marked **Failed**, the visitor sees an honest failure notice, and staff can retry delivery with the **Retry email delivery** action in Django Admin. Receipt failures are logged separately and do not mark an already-delivered inquiry as failed. Duplicate and rate limits use the shared database cache; configure `CONTACT_RATE_LIMIT_COUNT` and `CONTACT_RATE_LIMIT_SECONDS` in the environment. Optional Cloudflare Turnstile requires both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
 
 For Zoho SMTP, set `EMAIL_HOST_USER`, a dedicated app-specific `EMAIL_HOST_PASSWORD`, and the other `EMAIL_*` values from `.env.example` as private environment variables in Coolify. Confirm `hi@bravetech.rw` is an authorized sender alias for the authenticated `sales@bravetech.rw` account before using the sample `DEFAULT_FROM_EMAIL`. If it is not, use an authorized From address. Never commit SMTP credentials.
 
@@ -58,6 +60,8 @@ Production uses a dedicated Coolify PostgreSQL database resource (not a bundled 
 6. Verify `/healthz/`, landing page, admin login, contact form, and superuser bypass. Create the superuser in the Coolify web container terminal: `python manage.py createsuperuser`.
 
 The app's startup connection check uses Django's active database connection (the host parsed from `DATABASE_URL`) and retries transient failures before applying migrations. Production startup fails immediately with a configuration error if `DATABASE_URL` is missing; there is no production SQLite or individual-variable fallback.
+
+Website settings use Django's shared database cache, so settings invalidation is visible to all Gunicorn workers without extra services. Maintenance HTML, modal form responses, and contact submissions use no-store responses. Configure Cloudflare to respect those origin headers: do not use a blanket Cache Everything rule for `/`, `/admin/*`, or `/contact/*`; cache fingerprinted `/static/*` assets normally. The optional Turnstile verification is the only public-page integration that contacts an external service, and it is requested only when Turnstile keys are configured.
 
 The production Compose file sets `TRUST_HTTPS_PROXY=1`, which makes Django trust the reverse proxy's sanitized `X-Forwarded-Proto: https` header, and defaults `DJANGO_SECURE_SSL_REDIRECT=1`. Both are runtime environment variables; production startup rejects HTTPS redirects if the proxy header is not trusted. `/healthz/` is exempt from the redirect for internal HTTP health checks. `MaintenanceModeMiddleware` does not redirect requests.
 

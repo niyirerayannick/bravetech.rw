@@ -1,6 +1,11 @@
 .env
+.env.*
+coolify.env
 .git
 .venv
 node_modules
 __pycache__
 staticfiles
+*.sqlite3
+artifacts
+media
