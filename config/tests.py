@@ -1,0 +1,85 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from django.test import SimpleTestCase
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def settings_environment(**overrides):
+    env = os.environ.copy()
+    for name in (
+        'DATABASE_URL',
+        'DB_ENGINE',
+        'POSTGRES_DB',
+        'POSTGRES_USER',
+        'POSTGRES_PASSWORD',
+        'POSTGRES_HOST',
+        'POSTGRES_PORT',
+        'DJANGO_DEBUG',
+        'DJANGO_SECRET_KEY',
+    ):
+        env.pop(name, None)
+    env.update({
+        'DJANGO_DEBUG': '0',
+        'DJANGO_SECRET_KEY': 'test-secret-key',
+        'PYTHONPATH': str(BASE_DIR),
+        **overrides,
+    })
+    return env
+
+
+class DatabaseConfigurationTests(SimpleTestCase):
+    def test_database_url_takes_precedence_over_postgres_variables(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                '-c',
+                'import json; from django.conf import settings; '
+                'print(json.dumps(settings.DATABASES["default"]))',
+            ],
+            cwd=BASE_DIR,
+            env=settings_environment(
+                DATABASE_URL='postgresql://url_user:url_pass@coolify-db:5432/url_db',
+                POSTGRES_DB='other_db',
+                POSTGRES_USER='other_user',
+                POSTGRES_PASSWORD='other_pass',
+                POSTGRES_HOST='db',
+                POSTGRES_PORT='5433',
+            ),
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        database = json.loads(result.stdout)
+        self.assertEqual(database['NAME'], 'url_db')
+        self.assertEqual(database['USER'], 'url_user')
+        self.assertEqual(database['PASSWORD'], 'url_pass')
+        self.assertEqual(database['HOST'], 'coolify-db')
+        self.assertEqual(database['PORT'], '5432')
+
+    def test_production_requires_database_url_even_with_postgres_variables(self):
+        result = subprocess.run(
+            [sys.executable, '-c', 'import config.settings'],
+            cwd=BASE_DIR,
+            env=settings_environment(
+                DATABASE_URL='',
+                POSTGRES_DB='bravetech',
+                POSTGRES_USER='bravetech',
+                POSTGRES_PASSWORD='local-only',
+                POSTGRES_HOST='db',
+                POSTGRES_PORT='5432',
+            ),
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('DATABASE_URL is required in production', result.stderr)

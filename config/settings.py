@@ -1,14 +1,45 @@
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlparse
+
 from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env', override=False)
+
 
 def env_bool(name, default=False):
     return os.getenv(name, str(default)).lower() in ('1', 'true', 'yes')
 
+
 def env_list(name, default=''):
     return [x.strip() for x in os.getenv(name, default).split(',') if x.strip()]
+
+
+def database_from_url(url):
+    parsed = urlparse(url)
+    scheme = parsed.scheme.lower()
+    if scheme in ('postgres', 'postgresql'):
+        engine = 'django.db.backends.postgresql'
+    else:
+        raise RuntimeError('DATABASE_URL must use postgres:// or postgresql://.')
+    name = unquote(parsed.path.lstrip('/'))
+    if not name:
+        raise RuntimeError('DATABASE_URL must include a database name.')
+    config = {
+        'ENGINE': engine,
+        'NAME': name,
+        'USER': unquote(parsed.username or ''),
+        'PASSWORD': unquote(parsed.password or ''),
+        'HOST': parsed.hostname or '',
+        'PORT': str(parsed.port or ''),
+        'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+        'CONN_HEALTH_CHECKS': env_bool('DB_CONN_HEALTH_CHECKS', True),
+    }
+    sslmode = os.getenv('DB_SSLMODE', '')
+    if sslmode:
+        config['OPTIONS'] = {'sslmode': sslmode}
+    return config
 
 DEBUG = env_bool('DJANGO_DEBUG')
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
@@ -21,13 +52,36 @@ MIDDLEWARE = ['django.middleware.security.SecurityMiddleware','whitenoise.middle
 ROOT_URLCONF = 'config.urls'
 TEMPLATES = [{'BACKEND':'django.template.backends.django.DjangoTemplates','DIRS':[BASE_DIR/'templates'],'APP_DIRS':True,'OPTIONS':{'context_processors':['django.template.context_processors.request','django.contrib.auth.context_processors.auth','django.contrib.messages.context_processors.messages']}}]
 WSGI_APPLICATION = 'config.wsgi.application'
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 DB_ENGINE = os.getenv('DB_ENGINE', 'postgres').lower()
-if DB_ENGINE == 'sqlite':
-    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}
+if not DEBUG and not DATABASE_URL:
+    raise RuntimeError('DATABASE_URL is required in production (DJANGO_DEBUG=0).')
+if DATABASE_URL:
+    DATABASES = {'default': database_from_url(DATABASE_URL)}
 elif DB_ENGINE == 'postgres':
-    DATABASES = {'default': {'ENGINE':'django.db.backends.postgresql','NAME':os.getenv('POSTGRES_DB','bravetech'),'USER':os.getenv('POSTGRES_USER','bravetech'),'PASSWORD':os.getenv('POSTGRES_PASSWORD',''),'HOST':os.getenv('POSTGRES_HOST','db'),'PORT':os.getenv('POSTGRES_PORT','5432'),'CONN_MAX_AGE':60}}
+    missing = [name for name in ('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_HOST', 'POSTGRES_PORT') if not os.getenv(name)]
+    if missing:
+        raise RuntimeError('Missing PostgreSQL environment variables: ' + ', '.join(missing))
+    config = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.getenv('POSTGRES_DB'),
+        'USER': os.getenv('POSTGRES_USER'),
+        'PASSWORD': os.getenv('POSTGRES_PASSWORD'),
+        'HOST': os.getenv('POSTGRES_HOST'),
+        'PORT': os.getenv('POSTGRES_PORT'),
+        'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+        'CONN_HEALTH_CHECKS': env_bool('DB_CONN_HEALTH_CHECKS', True),
+    }
+    sslmode = os.getenv('DB_SSLMODE', '')
+    if sslmode:
+        config['OPTIONS'] = {'sslmode': sslmode}
+    DATABASES = {'default': config}
+elif DB_ENGINE == 'sqlite':
+    if not DEBUG and not env_bool('DJANGO_ALLOW_SQLITE'):
+        raise RuntimeError('SQLite is not allowed when DEBUG is off. Use DATABASE_URL or PostgreSQL settings.')
+    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / os.getenv('SQLITE_NAME', 'db.sqlite3')}}
 else:
-    raise RuntimeError('DB_ENGINE must be sqlite or postgres.')
+    raise RuntimeError('Configure DATABASE_URL, or set DB_ENGINE to postgres or sqlite.')
 AUTH_USER_MODEL = 'accounts.User'
 AUTH_PASSWORD_VALIDATORS = [{'NAME': 'django.contrib.auth.password_validation.'+v} for v in ['UserAttributeSimilarityValidator','MinimumLengthValidator','CommonPasswordValidator','NumericPasswordValidator']]
 LANGUAGE_CODE = 'en-us'

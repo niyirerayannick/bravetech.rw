@@ -1,10 +1,18 @@
-# Bravetech Company Ltd — Phase 1
+﻿# Bravetech Company Ltd - Phase 1
 
 The public site shows the approved under-development page while the future Django site remains behind maintenance mode. The original `static/brand/logo.webp` remains untouched. The public header uses `static/brand/logo-white.svg`, a transparent white cutout of those exact pixels for the continuous `#024668` background. The brand tokens live in `assets/brand.css`; the orange circuit illustration and contact icons are inline SVG. The circuit signals and page content use lightweight CSS animation that stops for reduced-motion users.
 
 ## Local development
 
-Create `.env` from `.env.example`, replace the Django secret, and set `DB_ENGINE=sqlite` and `DJANGO_DEBUG=1`. Then run:
+Create `.env` from `.env.example`, replace secrets, and keep `DB_ENGINE=postgres` for local Docker Compose development. Then run:
+
+```powershell
+docker compose up --build
+```
+
+The app runs on `http://127.0.0.1:8090` (or `WEB_PORT`). The entrypoint checks the database, runs migrations, and collects static files before Gunicorn starts.
+
+For non-Docker local work with the bundled PostgreSQL service values, install deps and run:
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -14,7 +22,15 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-The SQLite database and `.env` are ignored by Git. Run tests with `python manage.py test`.
+SQLite is only for emergency/local debugging and is blocked when `DEBUG` is off unless `DJANGO_ALLOW_SQLITE=1` is explicitly set. The SQLite database and `.env` are ignored by Git.
+
+## Database configuration
+
+- Production uses `DATABASE_URL` as the primary configuration (Coolify managed PostgreSQL 18 resource, psycopg 3 driver).
+- Local Docker Compose uses PostgreSQL 18 with discrete `POSTGRES_*` variables.
+- `DB_CONN_MAX_AGE` (default `60`) enables persistent connections.
+- `DB_CONN_HEALTH_CHECKS=True` prevents stale connections.
+- No SQLite fallback is allowed in production.
 
 ## Contact messages
 
@@ -30,20 +46,78 @@ Maintenance is enabled by default. Anonymous visitors see the landing page, whil
 
 Use **Pre-launch (HTTP 200)** while establishing the company site. Switch to **Temporary maintenance (HTTP 503)** for later outages; that mode sets `Retry-After: 3600` and `noindex`. Maintenance responses use `Cache-Control: private, no-store` and `Vary: Cookie` so Cloudflare should not cache them. The original inquiry and corporate starter routes remain in the project for authorized development and become public only when maintenance is disabled.
 
-## Coolify deployment
+## Coolify deployment (dedicated PostgreSQL 18)
 
-An ignored local `coolify.env` file contains the complete application variable set with freshly generated Django and PostgreSQL secrets. Use it only for a new deployment; if an existing PostgreSQL volume or Django installation already has credentials, keep those existing values. Fill in `EMAIL_HOST_PASSWORD` with a Zoho app-specific password before enabling live contact delivery. Leave both Turnstile keys blank unless you configure Turnstile.
+Production uses a dedicated Coolify PostgreSQL database resource (not a bundled Compose database). `compose.coolify.yaml` contains only the `web` service and explicitly attaches to Coolify's pre-existing external `coolify` Docker network so it can reach the managed database. The PostgreSQL resource must also be attached to this same network. Do not publish the database port to the public internet; the app reaches it over the private Docker network.
 
-1. Commit and push the repository. In Coolify, create a Git based Docker Compose application using `compose.coolify.yaml`.
-2. Set private `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` environment variables. Generate the secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep the database password stable for the existing volume.
-3. Route `bravetech.rw` and `www.bravetech.rw` to the `web` service, internal port `8000`. Enable HTTPS and HTTP to HTTPS redirect. Ensure the reverse proxy overwrites `X-Forwarded-Proto`; the Coolify Compose file enables Django proxy trust and HTTPS redirect.
-4. Configure Cloudflare Full (strict) TLS and point only website A/AAAA or CNAME records at the VPS. Leave Zoho Mail MX, SPF, DKIM, and DMARC unchanged. Bypass Cloudflare caching for HTML and admin paths; the app sends no-store on maintenance responses.
-5. Deploy. The container runs migrations and static collection before Gunicorn starts. Check `/healthz/`, the landing page, brand assets, admin login, and superuser bypass. Create the superuser from the Coolify web container terminal with `python manage.py createsuperuser`.
+1. In Coolify, create/provision a **PostgreSQL 18** database resource. Copy its **internal** connection URL for use by services in the same Coolify Docker network.
+2. In the web app (Git based Docker Compose, file `compose.coolify.yaml`), set the environment variables listed below. Set `DATABASE_URL` to the database resource's internal URL, not a public URL. Do not set `POSTGRES_*` on the production app. Do not commit secrets.
+3. Route `bravetech.rw` and `www.bravetech.rw` to the `web` service, internal port `8000`. Enable HTTPS and HTTP to HTTPS redirect. Ensure the reverse proxy overwrites `X-Forwarded-Proto`.
+4. Configure Cloudflare Full (strict) TLS and point only website A/AAAA or CNAME records at the VPS. Leave Zoho Mail MX, SPF, DKIM, and DMARC unchanged.
+5. Deploy. The container checks DB connectivity, runs migrations, then collects static files before Gunicorn starts.
+6. Verify `/healthz/`, landing page, admin login, contact form, and superuser bypass. Create the superuser in the Coolify web container terminal: `python manage.py createsuperuser`.
 
-The Coolify Compose file keeps PostgreSQL internal and persists both database and uploaded brand files. Back up these volumes. Keep `DJANGO_HSTS_SECONDS=0` until HTTPS works end to end; then enable HSTS deliberately.
+The app's startup connection check uses Django's active database connection (the host parsed from `DATABASE_URL`) and retries transient failures before applying migrations. Production startup fails immediately with a configuration error if `DATABASE_URL` is missing; there is no production SQLite or individual-variable fallback.
 
-For a host reverse proxy outside Coolify, `compose.yaml` binds the web service to localhost port 8090 by default. Set production values in the ignored `.env` and route the host proxy to that port.
+### Production environment variables (set in Coolify)
+
+| Variable | Required | Value / notes |
+|---|---|---|
+| `DATABASE_URL` | yes | Coolify PostgreSQL **internal** URL. Example: `postgresql://USER:PASSWORD@HOST:5432/DBNAME` |
+| `DJANGO_SECRET_KEY` | yes | Long random secret (`python -c "import secrets; print(secrets.token_urlsafe(64))"`) |
+| `DJANGO_DEBUG` | yes | `0` |
+| `DJANGO_ALLOWED_HOSTS` | yes | `bravetech.rw,www.bravetech.rw` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | yes | `https://bravetech.rw,https://www.bravetech.rw` |
+| `DJANGO_SECURE_SSL_REDIRECT` | yes | `1` |
+| `TRUST_HTTPS_PROXY` | yes | `1` |
+| `DJANGO_HSTS_SECONDS` | recommended | `0` until HTTPS is verified end-to-end, then enable deliberately |
+| `DB_CONN_MAX_AGE` | yes | `60` |
+| `DB_CONN_HEALTH_CHECKS` | yes | `True` |
+| `DB_SSLMODE` | optional | `prefer` (or as required by your Coolify DB) |
+| `FORCE_MAINTENANCE_MODE` | optional | `0` (or `1` for emergency) |
+| `COMPANY_ADDRESS` | optional | `Kigali, Rwanda` |
+| `EMAIL_BACKEND` | yes | `django.core.mail.backends.smtp.EmailBackend` |
+| `EMAIL_HOST` | yes | `smtppro.zoho.com` |
+| `EMAIL_PORT` | yes | `587` |
+| `EMAIL_USE_TLS` | yes | `True` |
+| `EMAIL_USE_SSL` | yes | `False` |
+| `EMAIL_HOST_USER` | yes | Zoho SMTP account (private) |
+| `EMAIL_HOST_PASSWORD` | yes | Zoho app-specific password (private) |
+| `EMAIL_TIMEOUT` | yes | `10` |
+| `DEFAULT_FROM_EMAIL` | yes | `BraveTech Website <hi@bravetech.rw>` (must be authorized sender) |
+| `CONTACT_RECIPIENT_EMAIL` | yes | `hi@bravetech.rw` |
+| `CONTACT_RATE_LIMIT_COUNT` | optional | `3` |
+| `CONTACT_RATE_LIMIT_SECONDS` | optional | `3600` |
+| `TURNSTILE_SITE_KEY` | optional | Cloudflare Turnstile site key |
+| `TURNSTILE_SECRET_KEY` | optional | Cloudflare Turnstile secret key |
+
+### Data backup / migration plan (before switching production DB)
+
+Do this before changing a live deployment to the new dedicated database:
+
+1. **Freeze writes/maintenance window.** Enable maintenance mode and stop the web app.
+2. **Back up current database.**
+   - Existing SQLite: copy `db.sqlite3` and `media/` from the running volume/container to a secure location.
+   - Existing PostgreSQL: `pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" > bravetech-backup.dump` (or use Coolify DB backup).
+3. **Provision target PostgreSQL 18** in Coolify and record its internal `DATABASE_URL` privately.
+4. **Restore/migrate data.**
+   - Same-engine PostgreSQL -> PostgreSQL: restore dump to the new DB (`pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$NEW_DATABASE_URL" bravetech-backup.dump`), then run `python manage.py migrate`.
+   - SQLite/other source -> PostgreSQL: `python manage.py dumpdata --natural-foreign --natural-primary -e contenttypes -e auth.Permission --indent 2 > data.json` on the old app, deploy new app against PostgreSQL 18, run `python manage.py migrate`, then `python manage.py loaddata data.json`.
+5. **Verify.** Check admin login, Website Settings, inquiries, users, and media references. Confirm no new writes happened to old DB.
+6. **Switch.** Point `DATABASE_URL` to the new Coolify DB, deploy, keep backup until sign-off.
+7. **Rollback.** If verification fails, restore old `DATABASE_URL`/volume snapshot and redeploy previous release.
+
+Never commit database credentials, dumps, or `.env` files.
 
 ## Validation
 
-`python manage.py migrate`, `python manage.py makemigrations --check --dry-run`, 15 tests, static collection, frontend compilation, and both Compose configuration checks passed locally. Browser captures verified desktop and mobile modal layout, Escape dismissal, and no horizontal overflow. `check --deploy` reports only that HSTS is unset pending verified HTTPS. The local Docker engine is unavailable, so container startup and PostgreSQL migrations still need validation on the VPS. Live Zoho delivery and the sender alias remain unverified until SMTP credentials are configured. No live server, Cloudflare, or Zoho Mail configuration was changed.
+Run before/after deployment:
+
+```powershell
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --plan
+python manage.py test
+```
+
+For production DB connectivity after setting env vars: `python manage.py check --database default`. The Docker entrypoint runs this check before migrations. Live Coolify/Zoho/Cloudflare credentials and VPS container runtime were not exercised from this workspace.
