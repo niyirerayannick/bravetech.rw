@@ -27,6 +27,7 @@ def settings_environment(**overrides):
     env.update({
         'DJANGO_DEBUG': '0',
         'DJANGO_SECRET_KEY': 'test-secret-key',
+        'DJANGO_SETTINGS_MODULE': 'config.settings',
         'PYTHONPATH': str(BASE_DIR),
         **overrides,
     })
