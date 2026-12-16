@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#024668">
+  <meta name="description" content="{{ site.seo_description }}"><link rel="canonical" href="https://bravetech.rw/">
+  <meta property="og:type" content="website"><meta property="og:title" content="{{ site.seo_title }}"><meta property="og:description" content="{{ site.seo_description }}"><meta property="og:url" content="https://bravetech.rw/">
+  <meta property="og:image" content="https://bravetech.rw{% if site.company_logo %}{% url 'brand_media' 'logo' %}{% else %}{% static 'brand/logo.webp' %}{% endif %}">
+  <title>{{ site.seo_title }}</title><link rel="icon" href="{% if site.favicon %}{% url 'brand_media' 'favicon' %}{% else %}{% static 'brand/profile.png' %}{% endif %}"><link rel="stylesheet" href="{% static 'css/site.css' %}"><script src="{% static 'js/htmx.min.js' %}" defer></script><script src="{% static 'js/contact.js' %}" defer></script>
+</head>
+<body class="development-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% include 'website/components/header.html' %}
+  <main id="main"><section class="hero" aria-labelledby="hero-heading">
+    {% include 'website/components/circuit.html' %}
+    <div class="hero-copy">
+      <p class="status"><span class="status-dot" aria-hidden="true"></span>WEBSITE UNDER DEVELOPMENT</p>
+      <h1 id="hero-heading">{{ site.maintenance_heading }}</h1>
+      <p class="description">{{ site.maintenance_description }}</p>
+      <p class="tagline">{{ site.tagline }}.</p>
+      <button class="contact-button" type="button" data-contact-open hx-get="{% url 'contact_modal' %}" hx-target="#contact-modal-content" hx-swap="innerHTML">Get in touch</button>
+    </div>
+  </section></main>
+  {% include 'website/components/footer.html' %}
+  <dialog class="contact-dialog" id="contact-dialog" aria-labelledby="contact-modal-title"><button class="modal-close" type="button" data-contact-close aria-label="Close contact form">×</button><div id="contact-modal-content" aria-live="polite"></div></dialog>
+</body>
+</html>

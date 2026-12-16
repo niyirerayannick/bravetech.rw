@@ -1,0 +1,16 @@
+<div class="modal-heading"><p class="modal-eyebrow">BRAVETECH</p><h2 id="contact-modal-title">Get in touch</h2><p>Tell us about your project or question. We’ll get back to you as soon as possible.</p></div>
+<form id="contact-form" method="post" action="{% url 'contact_submit' %}" hx-post="{% url 'contact_submit' %}" hx-target="#contact-modal-content" hx-swap="innerHTML" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="modal-form-grid">
+    <div class="modal-field"><label for="{{ form.name.id_for_label }}">Full name <span aria-hidden="true">*</span></label>{{ form.name }}{{ form.name.errors }}</div>
+    <div class="modal-field"><label for="{{ form.email.id_for_label }}">Email address <span aria-hidden="true">*</span></label>{{ form.email }}{{ form.email.errors }}</div>
+    <div class="modal-field"><label for="{{ form.phone.id_for_label }}">Phone number <span class="optional">optional</span></label>{{ form.phone }}{{ form.phone.errors }}</div>
+    <div class="modal-field"><label for="{{ form.subject.id_for_label }}">Subject <span aria-hidden="true">*</span></label>{{ form.subject }}{{ form.subject.errors }}</div>
+    <div class="modal-field field-full"><label for="{{ form.message.id_for_label }}">Message <span aria-hidden="true">*</span></label>{{ form.message }}{{ form.message.errors }}</div>
+  </div>
+  <div class="honeypot" aria-hidden="true">{{ form.website.label_tag }}{{ form.website }}</div>
+  {% if turnstile_site_key %}<div class="turnstile-slot" data-sitekey="{{ turnstile_site_key }}"></div>{% endif %}
+  <p class="privacy-note">We use your details only to respond to your inquiry. Please do not send passwords or payment information.</p>
+  <button class="modal-submit" type="submit">Send message <span class="loading-indicator" aria-hidden="true"></span></button>
+</form>

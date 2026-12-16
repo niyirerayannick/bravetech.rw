@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bravetech}
+      POSTGRES_USER: ${POSTGRES_USER:-bravetech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password in Coolify}
+    volumes:
+      - bravetech_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      DB_ENGINE: postgres
+      FORCE_MAINTENANCE_MODE: ${FORCE_MAINTENANCE_MODE:-0}
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.smtp.EmailBackend}
+      EMAIL_HOST: ${EMAIL_HOST:-smtppro.zoho.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+      EMAIL_USE_SSL: ${EMAIL_USE_SSL:-False}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_TIMEOUT: ${EMAIL_TIMEOUT:-10}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-BraveTech Website <hi@bravetech.rw>}
+      CONTACT_RECIPIENT_EMAIL: ${CONTACT_RECIPIENT_EMAIL:-hi@bravetech.rw}
+      CONTACT_RATE_LIMIT_COUNT: ${CONTACT_RATE_LIMIT_COUNT:-3}
+      CONTACT_RATE_LIMIT_SECONDS: ${CONTACT_RATE_LIMIT_SECONDS:-3600}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set a Django secret key in Coolify}
+      DJANGO_DEBUG: "0"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-bravetech.rw,www.bravetech.rw}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-https://bravetech.rw,https://www.bravetech.rw}
+      DJANGO_SECURE_SSL_REDIRECT: "1"
+      TRUST_HTTPS_PROXY: "1"
+      DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-0}
+      POSTGRES_DB: ${POSTGRES_DB:-bravetech}
+      POSTGRES_USER: ${POSTGRES_USER:-bravetech}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password in Coolify}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      COMPANY_ADDRESS: ${COMPANY_ADDRESS:-Kigali, Rwanda}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+    volumes:
+      - bravetech_media:/app/media
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+volumes:
+  bravetech_pgdata:
+  bravetech_media:

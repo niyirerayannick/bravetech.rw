@@ -1,0 +1,10 @@
+.env
+coolify.env
+db.sqlite3
+media/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+staticfiles/
+static/js/htmx.min.js

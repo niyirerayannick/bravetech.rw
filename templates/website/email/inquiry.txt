@@ -1,0 +1,11 @@
+New BraveTech website inquiry
+Reference: BT-{{ inquiry.pk }}
+Submitted: {{ inquiry.created_at|date:"Y-m-d H:i T" }}
+Subject: {{ inquiry.get_subject_display }}
+
+Full name: {{ inquiry.name }}
+Email: {{ inquiry.email }}
+Phone: {{ inquiry.phone|default:"Not provided" }}
+
+Message:
+{{ inquiry.message }}

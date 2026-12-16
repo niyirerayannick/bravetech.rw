@@ -1,0 +1,9 @@
+<form id="inquiry-form" method="post" action="{% url 'inquire' %}" hx-post="{% url 'inquire' %}" hx-target="#inquiry-panel" hx-swap="innerHTML" class="space-y-4">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <div class="form-grid">{% for field in form.visible_fields %}{% if field.name != 'website' %}<div class="field {% if field.name == 'message' or field.name == 'service' %}field-wide{% endif %}">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}</div>
+  <div class="honeypot" aria-hidden="true">{{ form.website.label_tag }}{{ form.website }}</div>
+  <p class="fine">We use these details to respond to your request. Please do not include passwords or payment information.</p>
+  <button class="btn btn-primary w-full" type="submit">Send inquiry <span aria-hidden="true">↗</span></button>
+  <span class="htmx-indicator fine" role="status">Sending…</span>
+</form>
