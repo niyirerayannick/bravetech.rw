@@ -84,3 +84,21 @@ class DatabaseConfigurationTests(SimpleTestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('DATABASE_URL is required in production', result.stderr)
+
+    def test_production_rejects_local_compose_hostname_in_database_url(self):
+        result = subprocess.run(
+            [sys.executable, '-c', 'import config.settings'],
+            cwd=BASE_DIR,
+            env=settings_environment(
+                DATABASE_URL='postgresql://url_user:url_pass@db:5432/bravetech',
+            ),
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'DATABASE_URL must use the Coolify PostgreSQL internal hostname',
+            result.stderr,
+        )

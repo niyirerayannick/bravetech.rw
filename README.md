@@ -59,6 +59,14 @@ Production uses a dedicated Coolify PostgreSQL database resource (not a bundled 
 
 The app's startup connection check uses Django's active database connection (the host parsed from `DATABASE_URL`) and retries transient failures before applying migrations. Production startup fails immediately with a configuration error if `DATABASE_URL` is missing; there is no production SQLite or individual-variable fallback.
 
+If production logs report that host `db` cannot be resolved, the running app is using a local Compose hostname. In the Coolify web container terminal, inspect the configured host without printing the secret URL:
+
+```sh
+python -c "from django.conf import settings; print(settings.DATABASES['default']['HOST'])"
+```
+
+If it prints `db`, replace `DATABASE_URL` with the PostgreSQL resource's internal connection URL. Confirm the app uses `compose.coolify.yaml`, both resources share the `coolify` network, then redeploy/rebuild the app. Do not expose the database publicly.
+
 ### Production environment variables (set in Coolify)
 
 | Variable | Required | Value / notes |

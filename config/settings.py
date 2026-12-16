@@ -57,7 +57,13 @@ DB_ENGINE = os.getenv('DB_ENGINE', 'postgres').lower()
 if not DEBUG and not DATABASE_URL:
     raise RuntimeError('DATABASE_URL is required in production (DJANGO_DEBUG=0).')
 if DATABASE_URL:
-    DATABASES = {'default': database_from_url(DATABASE_URL)}
+    database_config = database_from_url(DATABASE_URL)
+    if not DEBUG and database_config['HOST'].lower() == 'db':
+        raise RuntimeError(
+            "DATABASE_URL must use the Coolify PostgreSQL internal hostname; "
+            "'db' is reserved for local Docker Compose."
+        )
+    DATABASES = {'default': database_config}
 elif DB_ENGINE == 'postgres':
     missing = [name for name in ('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_HOST', 'POSTGRES_PORT') if not os.getenv(name)]
     if missing:
