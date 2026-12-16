@@ -52,12 +52,14 @@ Production uses a dedicated Coolify PostgreSQL database resource (not a bundled 
 
 1. In Coolify, create/provision a **PostgreSQL 18** database resource. Copy its **internal** connection URL for use by services in the same Coolify Docker network.
 2. In the web app (Git based Docker Compose, file `compose.coolify.yaml`), set the environment variables listed below. Set `DATABASE_URL` to the database resource's internal URL, not a public URL. Do not set `POSTGRES_*` on the production app. Do not commit secrets.
-3. Route `bravetech.rw` and `www.bravetech.rw` to the `web` service, internal port `8000`. Enable HTTPS and HTTP to HTTPS redirect. Ensure the reverse proxy overwrites `X-Forwarded-Proto`.
-4. Configure Cloudflare Full (strict) TLS and point only website A/AAAA or CNAME records at the VPS. Leave Zoho Mail MX, SPF, DKIM, and DMARC unchanged.
+3. Route `bravetech.rw` and `www.bravetech.rw` to the `web` service, internal port `8000`. Coolify's reverse proxy must overwrite the incoming `X-Forwarded-Proto` with the protocol used to reach the proxy; do not pass through a client-supplied value. Keep the app reachable only through the proxy.
+4. Configure Cloudflare SSL/TLS mode **Full (strict)**, not Flexible, and point only website A/AAAA or CNAME records at the VPS. Keep one HTTPS redirect policy and, if canonicalizing `www`, make it match only `www.bravetech.rw` and redirect to `https://bravetech.rw` while preserving path and query. Do not configure an apex-to-apex redirect. Leave Zoho Mail MX, SPF, DKIM, and DMARC unchanged.
 5. Deploy. The container checks DB connectivity, runs migrations, then collects static files before Gunicorn starts.
 6. Verify `/healthz/`, landing page, admin login, contact form, and superuser bypass. Create the superuser in the Coolify web container terminal: `python manage.py createsuperuser`.
 
 The app's startup connection check uses Django's active database connection (the host parsed from `DATABASE_URL`) and retries transient failures before applying migrations. Production startup fails immediately with a configuration error if `DATABASE_URL` is missing; there is no production SQLite or individual-variable fallback.
+
+The production Compose file sets `TRUST_HTTPS_PROXY=1`, which makes Django trust the reverse proxy's sanitized `X-Forwarded-Proto: https` header, and defaults `DJANGO_SECURE_SSL_REDIRECT=1`. Both are runtime environment variables; production startup rejects HTTPS redirects if the proxy header is not trusted. `/healthz/` is exempt from the redirect for internal HTTP health checks. `MaintenanceModeMiddleware` does not redirect requests.
 
 If production logs report that host `db` cannot be resolved, the running app is using a local Compose hostname. In the Coolify web container terminal, inspect the configured host without printing the secret URL:
 
@@ -129,3 +131,5 @@ python manage.py test
 ```
 
 For production DB connectivity after setting env vars: `python manage.py check --database default`. The Docker entrypoint runs this check before migrations. Live Coolify/Zoho/Cloudflare credentials and VPS container runtime were not exercised from this workspace.
+
+For HTTPS troubleshooting, verify in the running web container that the runtime settings report `SECURE_SSL_REDIRECT=True` and `SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https')`. In Cloudflare, remove any redirect rule that sends `https://bravetech.rw` to itself; a `www` canonical redirect must match only the `www.bravetech.rw` host. A `Location` header pointing to the same HTTPS URL from Cloudflare indicates an edge rule, while the same redirect from Gunicorn indicates Django did not receive a trusted HTTPS-forwarded request.

@@ -103,8 +103,11 @@ CACHES = {'default': {'BACKEND': 'django.core.cache.backends.db.DatabaseCache', 
 FORCE_MAINTENANCE_MODE = env_bool('FORCE_MAINTENANCE_MODE')
 STORAGES = {'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'whitenoise.storage.CompressedManifestStaticFilesStorage'}}
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO','https') if env_bool('TRUST_HTTPS_PROXY') else None
-SECURE_SSL_REDIRECT = env_bool('DJANGO_SECURE_SSL_REDIRECT',not DEBUG)
+TRUST_HTTPS_PROXY = env_bool('TRUST_HTTPS_PROXY', not DEBUG)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') if TRUST_HTTPS_PROXY else None
+SECURE_SSL_REDIRECT = env_bool('DJANGO_SECURE_SSL_REDIRECT', not DEBUG)
+if not DEBUG and SECURE_SSL_REDIRECT and not TRUST_HTTPS_PROXY:
+    raise RuntimeError('TRUST_HTTPS_PROXY must be enabled when HTTPS redirects are enabled behind the production proxy.')
 SECURE_REDIRECT_EXEMPT = [r'^healthz/$']
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG

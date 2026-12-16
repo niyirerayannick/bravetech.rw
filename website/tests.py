@@ -8,6 +8,41 @@ from unittest.mock import patch
 from .models import Inquiry, WebsiteSettings
 
 
+@override_settings(
+    SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO', 'https'),
+    SECURE_SSL_REDIRECT=True,
+    SECURE_REDIRECT_EXEMPT=[r'^healthz/$'],
+)
+class ProxyRedirectTests(TestCase):
+    def test_forwarded_https_maintenance_page_does_not_redirect(self):
+        response = self.client.get('/', HTTP_X_FORWARDED_PROTO='https')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Location', response)
+
+    def test_plain_http_redirects_to_same_https_path(self):
+        response = self.client.get('/contact/?source=footer', HTTP_X_FORWARDED_PROTO='http')
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response['Location'], 'https://testserver/contact/?source=footer')
+
+    def test_health_check_is_exempt_from_https_redirect(self):
+        response = self.client.get('/healthz/', HTTP_X_FORWARDED_PROTO='http')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b'ok')
+
+    def test_forwarded_https_does_not_canonicalize_www_host(self):
+        response = self.client.get(
+            '/contact/',
+            HTTP_HOST='www.bravetech.rw',
+            HTTP_X_FORWARDED_PROTO='https',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('Location', response)
+
+    def test_http_first_forwarded_proto_value_triggers_redirect(self):
+        response = self.client.get('/contact/', HTTP_X_FORWARDED_PROTO='http,https')
+        self.assertEqual(response.status_code, 301)
+
+
 @override_settings(SECURE_SSL_REDIRECT=False, STORAGES={
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
